@@ -1857,7 +1857,9 @@ function buildBillHTML(m, opts = {}) {
 
   // 收款 F/G
   let rowsReceipt = '';
-  if (v(m.accounting?.previous_due) !== 0) rowsReceipt += `<div class="bill-row" style="color:#888"><span>前期未付款 (E)</span><span class="mono">$${v(m.accounting.previous_due).toLocaleString()}</span></div>`;
+  // 前期是負數＝社友先預放的錢：顯示成「前期預付款」，金額寫成 −$X（綠色），避免看起來像欠款
+  if (v(m.accounting?.previous_due) > 0) rowsReceipt += `<div class="bill-row" style="color:#888"><span>前期未付款 (E)</span><span class="mono">$${v(m.accounting.previous_due).toLocaleString()}</span></div>`;
+  else if (v(m.accounting?.previous_due) < 0) rowsReceipt += `<div class="bill-row" style="color:#16a34a"><span>前期預付款 (E)</span><span class="mono">−$${Math.abs(v(m.accounting.previous_due)).toLocaleString()}</span></div>`;
   (m.variable?.receipt_list||[]).forEach(i => {
     if (i.type === 'refund') {
       // 退款給社友：退還溢繳款，未付款會增加（顯示為 ＋）
@@ -1894,12 +1896,15 @@ function buildBillHTML(m, opts = {}) {
       ${rowsReceipt}
     </div>
     <div class="bill-total">
-      <div style="font-size:13px;font-weight:700;white-space:nowrap">本期未付款 (H = D+E−F−G)</div>
-      <div class="mono" style="font-size:36px;font-weight:900">$${f.finalH.toLocaleString()}</div>
+      ${f.finalH < 0
+        ? `<div><div style="font-size:13px;font-weight:700;white-space:nowrap">預付餘額 (H = D+E−F−G)</div><div style="font-size:11px;font-weight:700;color:#86efac;margin-top:4px">將自下期費用扣抵</div></div>
+      <div class="mono" style="font-size:36px;font-weight:900;color:#86efac">$${Math.abs(f.finalH).toLocaleString()}</div>`
+        : `<div style="font-size:13px;font-weight:700;white-space:nowrap">本期未付款 (H = D+E−F−G)</div>
+      <div class="mono" style="font-size:36px;font-weight:900">$${f.finalH.toLocaleString()}</div>`}
     </div>
     <div style="margin-top:16px;padding-top:16px;border-top:1.5px solid #eee;font-size:11px;color:#333;line-height:1.9">
       <p style="margin-bottom:6px">親愛的洲美扶輪社社友您好：</p>
-      <p style="margin-bottom:6px">您 <strong>${settings.currentMonth}</strong> 本期社費合計 (D=A+B+C) 為 <strong style="color:var(--navy);font-size:13px">NT $${f.sumD.toLocaleString()}</strong>，本期未付款 (H) 為 <strong style="color:${f.finalH>0?'#dc2626':'#16a34a'};font-size:13px">NT $${f.finalH.toLocaleString()}</strong>，煩請您核對會費內容，確定無誤後請簽名回傳。若有錯誤請於<strong>三天內</strong>告知。謝謝！</p>
+      <p style="margin-bottom:6px">您 <strong>${settings.currentMonth}</strong> 本期社費合計 (D=A+B+C) 為 <strong style="color:var(--navy);font-size:13px">NT $${f.sumD.toLocaleString()}</strong>，${f.finalH < 0 ? `目前<strong style="color:#16a34a;font-size:13px">預付餘額 NT $${Math.abs(f.finalH).toLocaleString()}</strong>，將自下期費用扣抵` : `本期未付款 (H) 為 <strong style="color:${f.finalH>0?'#dc2626':'#16a34a'};font-size:13px">NT $${f.finalH.toLocaleString()}</strong>`}，煩請您核對會費內容，確定無誤後請簽名回傳。若有錯誤請於<strong>三天內</strong>告知。謝謝！</p>
       <p style="margin-bottom:6px;color:#dc2626;font-weight:700">⚠️ 提醒您，本月應收款請於 <strong>${deadlineText}</strong> 前繳清，以避免會籍被終止，謝謝！</p>
       <p style="margin-bottom:4px">□ 核對無誤　　□ 核對有誤，原因（請於三天內告知）：＿＿＿＿＿＿＿＿＿＿＿＿</p>
       <p style="margin-bottom:12px">請簽名：＿＿＿＿＿＿＿＿＿＿＿</p>
@@ -2236,8 +2241,8 @@ function buildPrevBalanceNote(f, m) {
     // 本期有「退款給社友」：說明已退還，而不是扣抵
     const vr = (m && m.variable && !Array.isArray(m.variable)) ? m.variable : {};
     const refunded = (vr.receipt_list || []).filter(i => i.type === 'refund').reduce((a, i) => a + (Number(i.amount) || 0), 0);
-    if (refunded > 0) return { text: `前期溢繳 NT $${fmt(-E)}，本期已退還 NT $${fmt(refunded)}。`, color: '#1d4ed8' };
-    return { text: `前期溢繳 NT $${fmt(-E)}，已自本期扣抵。`, color: '#1d4ed8' };
+    if (refunded > 0) return { text: `前期預付款 NT $${fmt(-E)}，本期已退還 NT $${fmt(refunded)}。`, color: '#1d4ed8' };
+    return { text: `前期預付款 NT $${fmt(-E)}，已自本期扣抵。`, color: '#16a34a' };
   }
   const paid = f.sumF + f.sumG;
   if (paid >= E) return { text: `前期款項 NT $${fmt(E)} 已繳清，謝謝！`, color: '#16a34a' };
@@ -2272,7 +2277,7 @@ function buildBillEmailContent(m, opts = {}) {
 `${m.name} 您好，
 
 您 ${settings.currentMonth} 本期社費合計 (D) 為 NT $${f.sumD.toLocaleString()}，
-本期未付款 (H) 為 NT $${f.finalH.toLocaleString()}。
+${f.finalH < 0 ? `目前預付餘額 NT $${Math.abs(f.finalH).toLocaleString()}，將自下期費用扣抵。` : `本期未付款 (H) 為 NT $${f.finalH.toLocaleString()}。`}
 ${prevNote ? prevNote.text + '\n' : ''}
 應收款請於 ${deadlineText} 前繳清，以避免會籍被終止，謝謝！
 
@@ -2293,8 +2298,8 @@ ${useConfirmPage ? `請核對帳單後點選回覆：\n核對無誤：${okLink}\
       <p style="font-size:13px;color:#333;margin:0 0 10px">${m.name} 您好：</p>
       <p style="font-size:13px;color:#333;margin:0 0 14px;line-height:1.8">您 <strong>${settings.currentMonth}</strong> 本期社費合計 (D) 為 <strong style="color:#002147">NT $${f.sumD.toLocaleString()}</strong>${prevNote ? `，<span style="color:${prevNote.color};font-weight:700">${prevNote.text}</span>` : '。'}</p>
       <div style="background:${f.finalH>0?'#fef2f2':'#f0fdf4'};border-radius:12px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-        <span style="font-size:12px;color:#888">本期未付款 (H)</span>
-        <span style="font-family:monospace;font-weight:900;font-size:22px;color:${dueColor}">$${f.finalH.toLocaleString()}</span>
+        <span style="font-size:12px;color:#888">${f.finalH < 0 ? '預付餘額（將自下期費用扣抵）' : '本期未付款 (H)'}</span>
+        <span style="font-family:monospace;font-weight:900;font-size:22px;color:${dueColor}">$${Math.abs(f.finalH).toLocaleString()}</span>
       </div>
       <p style="font-size:12px;color:#dc2626;font-weight:700;margin:0 0 18px">⚠️ 請於 ${deadlineText} 前繳清，以避免會籍被終止，謝謝！</p>
       <div style="border:1.5px solid #e8e4da;border-radius:12px;padding:14px 16px;margin-bottom:16px">
