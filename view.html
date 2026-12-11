@@ -217,7 +217,9 @@ function renderBill(m, settings, confirm = null, view = {}) {
 
   // 收款
   let rowsAdj = '';
-  if (f.sumE !== 0) rowsAdj += `<div class="bill-row"><span class="bill-row-label" style="color:#888">前期未付款 (E)</span><span class="bill-row-amount mono" style="color:#888">$${f.sumE.toLocaleString()}</span></div>`;
+  // 前期是負數＝社友先預放的錢：顯示成「前期預付款」（跟 index.html 的帳單同一套說法）
+  if (f.sumE > 0) rowsAdj += `<div class="bill-row"><span class="bill-row-label" style="color:#888">前期未付款 (E)</span><span class="bill-row-amount mono" style="color:#888">$${f.sumE.toLocaleString()}</span></div>`;
+  else if (f.sumE < 0) rowsAdj += `<div class="bill-row"><span class="bill-row-label" style="color:#16a34a">前期預付款 (E)</span><span class="bill-row-amount mono" style="color:#16a34a">−$${Math.abs(f.sumE).toLocaleString()}</span></div>`;
   (vr.receipt_list||[]).forEach(i => {
     if (i.type === 'refund') {
       // 退款給社友：退還溢繳款，未付款會增加（顯示為 ＋）
@@ -260,12 +262,15 @@ function renderBill(m, settings, confirm = null, view = {}) {
         ${sub('本期社費 (D = A+B+C)', f.sumD, '#002147', '#C9A84C')}
         ${rowsAdj ? `<div class="section-label">調整項目</div>${rowsAdj}` : ''}
         <div class="total-box">
-          <div class="total-label">本期未付款 (H = D+E−F−G)</div>
-          <div class="total-amount mono">$${f.finalH.toLocaleString()}</div>
+          ${f.finalH < 0
+            ? `<div><div class="total-label">預付餘額 (H = D+E−F−G)</div><div style="font-size:11px;font-weight:700;color:#86efac;margin-top:4px">將自下期費用扣抵</div></div>
+          <div class="total-amount mono" style="color:#86efac">$${Math.abs(f.finalH).toLocaleString()}</div>`
+            : `<div class="total-label">本期未付款 (H = D+E−F−G)</div>
+          <div class="total-amount mono">$${f.finalH.toLocaleString()}</div>`}
         </div>
         <div class="bill-footer">
           <p style="margin-bottom:6px;font-size:12px;color:#333">親愛的洲美扶輪社社友您好：</p>
-          <p style="margin-bottom:6px;font-size:12px;color:#333">您 <strong>${settings.currentMonth}</strong> 本期社費合計 (D=A+B+C) 為 <strong style="color:#002147">NT $${f.sumD.toLocaleString()}</strong>，本期未付款 (H) 為 <strong style="color:${f.finalH>0?'#dc2626':'#16a34a'}">NT $${f.finalH.toLocaleString()}</strong>，煩請核對，若有錯誤請於<strong>三天內</strong>告知。謝謝！</p>
+          <p style="margin-bottom:6px;font-size:12px;color:#333">您 <strong>${settings.currentMonth}</strong> 本期社費合計 (D=A+B+C) 為 <strong style="color:#002147">NT $${f.sumD.toLocaleString()}</strong>，${f.finalH < 0 ? `目前<strong style="color:#16a34a">預付餘額 NT $${Math.abs(f.finalH).toLocaleString()}</strong>，將自下期費用扣抵` : `本期未付款 (H) 為 <strong style="color:${f.finalH>0?'#dc2626':'#16a34a'}">NT $${f.finalH.toLocaleString()}</strong>`}，煩請核對，若有錯誤請於<strong>三天內</strong>告知。謝謝！</p>
           ${isPast ? '' : `<p style="margin-bottom:6px;font-size:12px;color:#dc2626;font-weight:700">⚠️ 提醒您，本月應收款請於 <strong>${deadlineText}</strong> 前繳清，以避免會籍被終止，謝謝！</p>`}
           ${isPast ? `<div style="border:1.5px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px 14px;margin:10px 0 12px;font-size:12px;color:#1d4ed8;line-height:1.7">這是已結轉的 <strong>${escHtml(settings.currentMonth)}</strong> 帳單，僅供查看。<br>如有疑問，請直接回覆帳單信件或聯絡社辦。</div>` : `<div style="border:1.5px solid #e8e4da;border-radius:12px;padding:12px 14px;margin:10px 0 12px">
             <p style="font-size:13px;color:#002147;font-weight:900;margin-bottom:4px">請核對帳單，點選下方按鈕回覆：</p>
