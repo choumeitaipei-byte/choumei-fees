@@ -7,10 +7,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=DM+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --navy: #002147;
+    --navy: #33475B;
     --navy-mid: #003366;
-    --gold: #C9A84C;
-    --cream: #faf7f2;
+    --gold: #5B7A99;
+    --cream: #F7F9FB;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Noto Sans TC', sans-serif; }
   body { background: var(--cream); min-height: 100vh; padding: 20px 16px 40px; }
@@ -31,7 +31,7 @@
 
   .section-label { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.15em; color: #aaa; padding: 14px 20px 6px; }
 
-  .bill-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; border-bottom: 1px solid #f5f2ec; }
+  .bill-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; border-bottom: 1px solid #E8EDF2; }
   .bill-row-label { font-size: 13px; color: #444; }
   .bill-row-amount { font-size: 14px; font-weight: 700; }
   .bill-row.credit { color: #16a34a; }
@@ -49,8 +49,8 @@
   .footer-row { font-size: 11px; color: #888; line-height: 1.8; }
   .footer-contact { font-size: 13px; font-weight: 700; color: var(--navy); margin-top: 8px; }
 
-  .share-btn { display: block; max-width: 480px; margin: 20px auto 0; background: white; border: 1.5px solid #e8e4da; border-radius: 14px; padding: 14px; text-align: center; font-size: 13px; font-weight: 700; color: var(--navy); cursor: pointer; text-decoration: none; }
-  .share-btn:active { background: #f5f2ec; }
+  .share-btn { display: block; max-width: 480px; margin: 20px auto 0; background: white; border: 1.5px solid #CBD6E2; border-radius: 14px; padding: 14px; text-align: center; font-size: 13px; font-weight: 700; color: var(--navy); cursor: pointer; text-decoration: none; }
+  .share-btn:active { background: #E8EDF2; }
 
   .error-box { max-width: 480px; margin: 60px auto; text-align: center; }
   .error-icon { font-size: 48px; margin-bottom: 16px; }
@@ -234,9 +234,9 @@ function renderBill(m, settings, confirm = null, view = {}) {
 
   const months = view.months || [];
   const switcher = months.length > 1
-    ? `<div style="max-width:480px;margin:0 auto 12px;display:flex;align-items:center;gap:10px;background:white;border:1.5px solid #e8e4da;border-radius:14px;padding:10px 14px">
+    ? `<div style="max-width:480px;margin:0 auto 12px;display:flex;align-items:center;gap:10px;background:white;border:1.5px solid #CBD6E2;border-radius:14px;padding:10px 14px">
         <span style="font-size:12px;font-weight:700;color:#888;white-space:nowrap">查看其他月份</span>
-        <select onchange="showMonth(this.value)" style="flex:1;font-size:14px;font-weight:700;color:#002147;border:1.5px solid #e8e4da;border-radius:10px;padding:8px 10px;background:#faf8f4">
+        <select onchange="showMonth(this.value)" style="flex:1;font-size:14px;font-weight:700;color:#33475B;border:1.5px solid #CBD6E2;border-radius:10px;padding:8px 10px;background:#F7F9FB">
           ${months.map(x => `<option value="${escHtml(x.month)}"${x.month === settings.currentMonth ? ' selected' : ''}>${escHtml(x.month)}${x.isCurrent ? '（本期）' : ''}</option>`).join('')}
         </select>
       </div>`
@@ -259,7 +259,7 @@ function renderBill(m, settings, confirm = null, view = {}) {
         ${sub('代付款合計 (C)', f.sumC)}
         ${rowsC ? `<div class="section-label">服務費（含捐款）</div>${rowsC}` : ''}
         ${sub('服務費合計 (B)', f.sumB)}
-        ${sub('本期社費 (D = A+B+C)', f.sumD, '#002147', '#C9A84C')}
+        ${sub('本期社費 (D = A+B+C)', f.sumD, '#33475B', '#5B7A99')}
         ${rowsAdj ? `<div class="section-label">調整項目</div>${rowsAdj}` : ''}
         <div class="total-box">
           ${f.finalH < 0
@@ -270,10 +270,10 @@ function renderBill(m, settings, confirm = null, view = {}) {
         </div>
         <div class="bill-footer">
           <p style="margin-bottom:6px;font-size:12px;color:#333">親愛的洲美扶輪社社友您好：</p>
-          <p style="margin-bottom:6px;font-size:12px;color:#333">您 <strong>${settings.currentMonth}</strong> 本期社費合計 (D=A+B+C) 為 <strong style="color:#002147">NT $${f.sumD.toLocaleString()}</strong>，${f.finalH < 0 ? `目前<strong style="color:#16a34a">預付餘額 NT $${Math.abs(f.finalH).toLocaleString()}</strong>，將自下期費用扣抵` : `本期未付款 (H) 為 <strong style="color:${f.finalH>0?'#dc2626':'#16a34a'}">NT $${f.finalH.toLocaleString()}</strong>`}，煩請核對，若有錯誤請於<strong>三天內</strong>告知。謝謝！</p>
+          <p style="margin-bottom:6px;font-size:12px;color:#333">您 <strong>${settings.currentMonth}</strong> 本期社費合計 (D=A+B+C) 為 <strong style="color:#33475B">NT $${f.sumD.toLocaleString()}</strong>，${f.finalH < 0 ? `目前<strong style="color:#16a34a">預付餘額 NT $${Math.abs(f.finalH).toLocaleString()}</strong>，將自下期費用扣抵` : `本期未付款 (H) 為 <strong style="color:${f.finalH>0?'#dc2626':'#16a34a'}">NT $${f.finalH.toLocaleString()}</strong>`}，煩請核對，若有錯誤請於<strong>三天內</strong>告知。謝謝！</p>
           ${isPast ? '' : `<p style="margin-bottom:6px;font-size:12px;color:#dc2626;font-weight:700">⚠️ 提醒您，本月應收款請於 <strong>${deadlineText}</strong> 前繳清，以避免會籍被終止，謝謝！</p>`}
-          ${isPast ? `<div style="border:1.5px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px 14px;margin:10px 0 12px;font-size:12px;color:#1d4ed8;line-height:1.7">這是已結轉的 <strong>${escHtml(settings.currentMonth)}</strong> 帳單，僅供查看。<br>如有疑問，請直接回覆帳單信件或聯絡社辦。</div>` : `<div style="border:1.5px solid #e8e4da;border-radius:12px;padding:12px 14px;margin:10px 0 12px">
-            <p style="font-size:13px;color:#002147;font-weight:900;margin-bottom:4px">請核對帳單，點選下方按鈕回覆：</p>
+          ${isPast ? `<div style="border:1.5px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px 14px;margin:10px 0 12px;font-size:12px;color:#1d4ed8;line-height:1.7">這是已結轉的 <strong>${escHtml(settings.currentMonth)}</strong> 帳單，僅供查看。<br>如有疑問，請直接回覆帳單信件或聯絡社辦。</div>` : `<div style="border:1.5px solid #CBD6E2;border-radius:12px;padding:12px 14px;margin:10px 0 12px">
+            <p style="font-size:13px;color:#33475B;font-weight:900;margin-bottom:4px">請核對帳單，點選下方按鈕回覆：</p>
             <p style="font-size:11px;color:#888;margin-bottom:10px">${useConfirmPage ? '按下後會開啟確認頁面，送出後社辦就會收到您的回覆。' : '按下後會開啟回信畫面，內容已填好，直接送出即可。'}</p>
             ${existingNote}
             <div style="display:flex;gap:10px">
@@ -282,7 +282,7 @@ function renderBill(m, settings, confirm = null, view = {}) {
             </div>
           </div>`}
           <div style="background:#f8f8f8;border-radius:8px;padding:10px;margin-bottom:10px;font-size:11px;color:#444;line-height:1.8">
-            <strong style="color:#002147">※ 繳費方式</strong><br>
+            <strong style="color:#33475B">※ 繳費方式</strong><br>
             1.【信用卡】國泰世華（每月15日扣款）<br>
             2.【匯　款】請來電 0972-701003 或Line告知卡號後五碼<br>
             戶名：社團法人臺北市洲美扶輪社<br>
