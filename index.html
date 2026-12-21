@@ -379,6 +379,12 @@
     </div>
 
     <div class="card" style="padding:28px;margin-bottom:20px">
+      <h3 style="font-size:15px;font-weight:900;margin-bottom:6px;color:var(--navy)">🧠 IOU 名字記憶</h3>
+      <p style="font-size:12px;color:#888;margin-bottom:12px">用照片登記歡喜單時，系統會記住「簽名讀到的字 → 你最後選的社友」，下次讀到相似的字就把他排第一。存在雲端，每台電腦共用；記錯的按 ✕ 刪掉即可。</p>
+      <div id="iou-memory-list"></div>
+    </div>
+
+    <div class="card" style="padding:28px;margin-bottom:20px">
       <h3 style="font-size:15px;font-weight:900;margin-bottom:6px;color:var(--navy)">📌 每月固定費用預設</h3>
       <p style="font-size:12px;color:#888;margin-bottom:16px">結轉時自動套用到所有社友，不需每月重新輸入</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
@@ -1191,6 +1197,7 @@ function render() {
   renderMembersGrid();
   renderBillsGrid();
   renderSubjects();
+  renderIouMemory();
   updateItemOptions();
   // 設定頁
   document.getElementById('cfg-contact-name').value = settings.financialContact?.name || '';
@@ -1640,6 +1647,11 @@ async function submitQuickInput() {
   cardAutoFilled = false;
   document.getElementById('qi-date').value = '';
   document.getElementById('qi-attachments').value = '';
+  // IOU 照片登記：記住這張照片讀到的字 → 最後選的社友（只在單一社友模式）
+  if (iouPending) {
+    if (quickInputMode === 'single') iouLearnFromSubmit(targetIds[0]);
+    else iouPending = null;
+  }
 }
 
 async function syncToCloud() {
@@ -3909,17 +3921,60 @@ function iouAmountCandidates(texts){
   if(list.some(([amt])=>amt%100===0)) list=list.filter(([amt])=>amt%100===0);
   return list.slice(0,3).map(([amt])=>amt);
 }
+// ── IOU 名字記憶（存在雲端「設定」裡，每台電腦共用）──
+// settings.iouNameMap = { 讀到的字: { 社友id: 次數 } }
+// 流程：照片 → 只讀簽名區 → 候選（檔名＞記憶＞字形相似）→ 都不是就搜尋 → 按「錄入」時記住最後選的人
+let iouPending = null; // 最近一張照片讀到的字 { tokens:[...] }，按「錄入」後清掉
+const IOU_STOP = new Set(['rotary','club','taipei','choumei','appreciation','the','and','for','nt','ntd',
+  'img','dsc','jpg','jpeg','png','heic','image','photo','line','screenshot','iou','copy']);
+function iouEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function iouMemberLabel(m){ return (m.nickname&&m.name&&m.nickname!==m.name)?`${m.nickname} ${m.name}`:(m.nickname||m.name||''); }
+function iouTokens(texts){
+  const words=new Set();
+  texts.forEach(text=>{ (String(text||'').match(/[A-Za-z]{3,}/g)||[]).forEach(w=>{
+    w=w.toLowerCase(); if(!IOU_STOP.has(w)) words.add(w); }); });
+  return [...words].sort((a,b)=>b.length-a.length).slice(0,6);
+}
+function iouSimilar(a,b){
+  if(a===b) return 1;
+  if(a.length<4||b.length<4) return 0;
+  const s=1-iouLevenshtein(a,b)/Math.max(a.length,b.length);
+  return s>=0.75?s:0;
+}
+// 檔名裡直接寫了社友名字（例如 1201_Calvin.jpg）
+function iouFileNameHits(fileName){
+  const fn=String(fileName||'').toLowerCase();
+  const fnWords=(fn.match(/[a-z]{3,}/g)||[]).filter(w=>!IOU_STOP.has(w));
+  const hits=[];
+  (typeof members!=='undefined'?members:[]).filter(m=>!m.withdrawn).forEach(m=>{
+    const ok=[m.nickname,m.name].filter(Boolean).some(n=>{
+      n=String(n).toLowerCase().trim(); if(n.length<2) return false;
+      if(/[a-z]/.test(n)) return fnWords.includes(n) || n.split(/\s+/).some(p=>p.length>=3&&fnWords.includes(p));
+      return fn.includes(n); // 中文名
+    });
+    if(ok) hits.push(m.id);
+  });
+  return hits;
+}
+// 記憶：讀到的字跟之前記過的字一樣或很像 → 加分
+function iouMemoryScores(tokens){
+  const map=settings.iouNameMap||{}, scores={};
+  tokens.forEach(t=>{ Object.keys(map).forEach(k=>{
+    const sim=iouSimilar(t,k); if(!sim) return;
+    Object.entries(map[k]||{}).forEach(([id,cnt])=>{ scores[id]=(scores[id]||0)+sim*Math.min(Number(cnt)||1,5); });
+  }); });
+  return scores;
+}
 function iouMemberCandidates(texts){
   const words=new Set();
   texts.forEach(text=>{ (String(text||'').match(/[A-Za-z]{3,}/g)||[]).forEach(w=>words.add(w.toLowerCase())); });
-  const stop=new Set(['rotary','club','taipei','choumei','appreciation','the','and','for']);
   const scored=[];
   (typeof members!=='undefined'?members:[]).filter(m=>!m.withdrawn).forEach(m=>{
     let best=0;
     [m.nickname,m.name].filter(Boolean).forEach(name=>{
       const n=String(name).toLowerCase();
       if(texts.some(t=>String(t).toLowerCase().includes(n))) best=1;
-      words.forEach(w=>{ if(stop.has(w)) return;
+      words.forEach(w=>{ if(IOU_STOP.has(w)) return;
         const sim=1-iouLevenshtein(w,n)/Math.max(w.length,n.length);
         if(sim>best) best=sim;
       });
@@ -3927,6 +3982,99 @@ function iouMemberCandidates(texts){
     if(best>=0.55) scored.push({member:m,score:best});
   });
   return scored.sort((a,b)=>b.score-a.score).slice(0,3);
+}
+// 合併三種來源排序：檔名(10分)＞記憶(2分起)＞簽名字形相似(0.55~1)；不讀事由，避免事由裡提到的人被當候選
+function iouRankMembers(sigTexts,fileName){
+  const total={}, src={};
+  const add=(id,s,why)=>{ id=String(id); total[id]=(total[id]||0)+s; if(!src[id]) src[id]=why; };
+  iouFileNameHits(fileName).forEach(id=>add(id,10,'檔名'));
+  Object.entries(iouMemoryScores(iouTokens(sigTexts))).forEach(([id,s])=>add(id,2+s,'記憶'));
+  iouMemberCandidates(sigTexts).forEach(({member,score})=>add(member.id,score,'簽名'));
+  return Object.entries(total).sort((a,b)=>b[1]-a[1]).slice(0,3)
+    .map(([id])=>({member:members.find(m=>String(m.id)===id),why:src[id]})).filter(x=>x.member);
+}
+function iouChooseMember(id){
+  const modeEl=document.getElementById('qi-target-mode');
+  if(modeEl.value!=='single'){ modeEl.value='single'; onTargetModeChange(); }
+  const sel=document.getElementById('qi-member');
+  const m=members.find(x=>String(x.id)===String(id));
+  if(!sel||!m) return;
+  sel.value=m.id; onMemberChange();
+  const row=document.getElementById('iou-member-row');
+  if(row) row.innerHTML=`✅ 社友已填入 <b>${iouEsc(iouMemberLabel(m))}</b>，請再核對一次。`
+    +(iouPending&&iouPending.tokens.length?'按「錄入」後會記住這個選擇。':'')
+    +` <button type="button" onclick="iouShowSearch()" style="background:none;border:none;color:#2563eb;font-weight:800;cursor:pointer;font-size:12px">改選別人</button>`;
+}
+function iouShowSearch(){
+  const row=document.getElementById('iou-member-row'); if(!row) return;
+  row.innerHTML='<div style="font-size:12px;font-weight:700;margin:4px 0">🔍 搜尋社友（英文或中文都可以）：</div>'
+    +'<input class="inp" id="iou-search" autocomplete="off" placeholder="例如：cal 或 王" oninput="iouRenderSearch()" style="max-width:260px">'
+    +'<div id="iou-search-results" style="margin-top:6px"></div>';
+  iouRenderSearch();
+  const inp=document.getElementById('iou-search'); if(inp) inp.focus();
+}
+function iouRenderSearch(){
+  const box=document.getElementById('iou-search-results'); if(!box) return;
+  const q=(document.getElementById('iou-search')?.value||'').trim().toLowerCase();
+  const list=members.filter(m=>!m.withdrawn).filter(m=>!q||[m.nickname,m.name].filter(Boolean).some(n=>String(n).toLowerCase().includes(q)));
+  const btn='background:#fff;color:#33475B;border:1px solid #33475B;padding:6px 12px;border-radius:99px;font-weight:700;font-size:13px;cursor:pointer;margin:2px';
+  box.innerHTML=list.length
+    ? list.slice(0,20).map(m=>`<button type="button" style="${btn}" onclick="iouChooseMember('${iouEsc(m.id)}')">${iouEsc(iouMemberLabel(m))}</button>`).join('')
+      +(list.length>20?`<div style="font-size:11px;color:#999;margin-top:4px">還有 ${list.length-20} 位，再多打幾個字縮小範圍</div>`:'')
+    : '<div style="font-size:12px;color:#999">找不到，換個字試試</div>';
+}
+// 按「錄入」後呼叫：把這張照片讀到的字記到最後選的社友身上
+async function iouLearnFromSubmit(memberId){
+  const p=iouPending; iouPending=null;
+  if(!p||!p.tokens.length||!memberId) return;
+  const m=members.find(x=>String(x.id)===String(memberId)); if(!m) return;
+  // 先抓雲端最新的記憶合併，避免另一台電腦剛記的被蓋掉
+  try{
+    const r=await apiPost('getSettings',{});
+    const cloudMap=r&&r.ok&&r.data&&r.data.iouNameMap;
+    if(cloudMap){ const map=settings.iouNameMap=settings.iouNameMap||{};
+      Object.entries(cloudMap).forEach(([k,ids])=>{ map[k]=map[k]||{};
+        Object.entries(ids||{}).forEach(([id,c])=>{ map[k][id]=Math.max(Number(map[k][id])||0,Number(c)||0); }); });
+    }
+  }catch(e){}
+  const map=settings.iouNameMap=settings.iouNameMap||{};
+  p.tokens.forEach(t=>{ map[t]=map[t]||{}; map[t][m.id]=(Number(map[t][m.id])||0)+1; });
+  // 上限 800 個字，超過就刪掉次數最少的
+  const keys=Object.keys(map);
+  if(keys.length>800){
+    const sum=k=>Object.values(map[k]).reduce((a,b)=>a+(Number(b)||0),0);
+    keys.sort((a,b)=>sum(a)-sum(b)).slice(0,keys.length-800).forEach(k=>delete map[k]);
+  }
+  saveLocal();
+  await pushToCloud('saveSettings',{settings});
+  const hint=document.getElementById('iou-hint');
+  if(hint) hint.textContent=`🧠 已記住：讀到「${p.tokens.join('、')}」→ ${iouMemberLabel(m)}`;
+  const box=document.getElementById('iou-candidates'); if(box) box.innerHTML='';
+  renderIouMemory();
+}
+// 設定頁：IOU 名字記憶清單（記錯可以刪）
+function renderIouMemory(){
+  const wrap=document.getElementById('iou-memory-list'); if(!wrap) return;
+  const map=settings.iouNameMap||{}, byMember={};
+  Object.entries(map).forEach(([k,ids])=>Object.entries(ids||{}).forEach(([id,c])=>{ (byMember[id]=byMember[id]||[]).push([k,c]); }));
+  const ids=Object.keys(byMember);
+  if(!ids.length){ wrap.innerHTML='<span style="font-size:12px;color:#bbb">目前還沒有記憶。用照片登記歡喜單、按「錄入」後就會自動記住。</span>'; return; }
+  wrap.innerHTML=ids.map(id=>{
+    const m=members.find(x=>String(x.id)===String(id));
+    const nm=m?iouMemberLabel(m):`（已刪除社友 ${id}）`;
+    return `<div style="margin-bottom:8px"><b style="font-size:13px;color:var(--navy)">${iouEsc(nm)}</b>：`
+      +byMember[id].map(([k,c])=>`<span style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:99px;padding:2px 8px;font-size:11px;margin:2px;display:inline-flex;gap:4px;align-items:center">${iouEsc(k)}<span style="color:#999">×${c}</span><button type="button" onclick="iouForget('${iouEsc(k)}','${iouEsc(id)}')" style="background:none;border:none;color:#93c5fd;cursor:pointer;font-size:13px;line-height:1">✕</button></span>`).join('')
+      +'</div>';
+  }).join('');
+}
+async function iouForget(token,id){
+  const map=settings.iouNameMap||{};
+  if(!map[token]) return;
+  delete map[token][id];
+  if(!Object.keys(map[token]).length) delete map[token];
+  saveLocal();
+  renderIouMemory();
+  await pushToCloud('saveSettings',{settings});
 }
 function iouCanvas(img,deg,crop,bw){
   const scale=Math.min(1,1600/Math.max(img.width,img.height));
@@ -3938,10 +4086,11 @@ function iouCanvas(img,deg,crop,bw){
   ctx.translate(c.width/2,c.height/2); ctx.rotate(deg*Math.PI/180);
   ctx.drawImage(img,-sw/2,-sh/2,sw,sh);
   let out=c;
-  if(crop){
+  if(crop){ // crop = [上, 下] 或 [上, 下, 左, 右]（比例 0~1）
+    const x0=crop.length>2?crop[2]:0, x1=crop.length>2?crop[3]:1;
     out=document.createElement('canvas');
-    out.width=c.width; out.height=Math.round(c.height*(crop[1]-crop[0]));
-    out.getContext('2d').drawImage(c,0,-Math.round(c.height*crop[0]));
+    out.width=Math.round(c.width*(x1-x0)); out.height=Math.round(c.height*(crop[1]-crop[0]));
+    out.getContext('2d').drawImage(c,-Math.round(c.width*x0),-Math.round(c.height*crop[0]));
   }
   if(bw){
     const x=out.getContext('2d'), d=x.getImageData(0,0,out.width,out.height);
@@ -3958,6 +4107,7 @@ async function handleIouPhoto(input){
   const hint=document.getElementById('iou-hint');
   const box=document.getElementById('iou-candidates');
   if(box) box.innerHTML='';
+  iouPending=null;
   // 1) 先掛附件＋設一般捐款：辨識成敗都不影響錄入
   let attached=false;
   try{ const dt=new DataTransfer(); dt.items.add(file);
@@ -3967,6 +4117,8 @@ async function handleIouPhoto(input){
   const dt2=document.getElementById('qi-donation-type'); if(dt2) dt2.value='general';
   hint.textContent=(attached?'📎 照片已放入附件、類別設為一般捐款。':'⚠️ 此瀏覽器無法自動掛附件，請從下方附件欄再選一次同一張照片。')
     +'⏳ 載入辨識引擎中（第一次約需 10–30 秒）…';
+  const sbtn='background:#fff;color:#33475B;border:1px dashed #33475B;padding:8px 14px;border-radius:99px;font-weight:800;font-size:13px;cursor:pointer;margin:2px';
+  const searchBtn=(label)=>`<button type="button" style="${sbtn}" onclick="iouShowSearch()">🔍 ${label}</button>`;
   try{
     if(!window.Tesseract){
       await new Promise((res,rej)=>{const sc=document.createElement('script');
@@ -3987,26 +4139,37 @@ async function handleIouPhoto(input){
         if(!best||score>best.score) best={deg,score,text:data.text||''};
         if(score>=60) break;
       }
-      // 3) 只辨識底部金額＋簽名區（彩色＋黑白各一次，互相補強）
-      hint.textContent='⏳ 辨識金額與簽名中…';
+      // 3) 金額：底部整行（彩色＋黑白各一次，互相補強）
+      hint.textContent='⏳ 辨識金額中…';
       const texts=[best.text];
       for(const [bw,psm] of [[true,'6'],[false,'11']]){
         await worker.setParameters({tessedit_pageseg_mode:psm});
         const {data}=await worker.recognize(iouCanvas(img,best.deg,[0.70,0.97],bw));
         texts.push(data.text||'');
       }
+      // 4) 名字：只讀「簽名：」右邊那一塊，不讀事由，避免事由裡提到的人被當成候選
+      hint.textContent='⏳ 辨識簽名中…';
+      const sigTexts=[];
+      for(const [bw,psm] of [[true,'6'],[false,'11']]){
+        await worker.setParameters({tessedit_pageseg_mode:psm});
+        const {data}=await worker.recognize(iouCanvas(img,best.deg,[0.70,0.95,0.55,1],bw));
+        sigTexts.push(data.text||'');
+      }
+      iouPending={tokens:iouTokens(sigTexts)};
       let amounts=iouAmountCandidates(texts.slice(1));
-      let candMembers=iouMemberCandidates(texts.slice(1));
       if(!amounts.length) amounts=iouAmountCandidates(texts);
-      if(!candMembers.length) candMembers=iouMemberCandidates(texts);
-      // 4) 候選按鈕：點了才填入，避免錯金額直接入帳
+      const candMembers=iouRankMembers(sigTexts,file.name);
+      // 5) 候選按鈕：點了才填入，避免錯金額直接入帳；社友永遠可以「都不是，自己選」
       if(box){
         const btn='background:#33475B;color:#fff;border:none;padding:8px 14px;border-radius:99px;font-weight:800;font-size:13px;cursor:pointer;margin:2px';
         box.innerHTML=
           (amounts.length?'<div style="font-size:12px;font-weight:700;margin:4px 0">金額候選（點選填入）：'+
             amounts.map(a=>`<button type="button" style="${btn}" onclick="document.getElementById('qi-amount').value=${a};this.parentNode.innerHTML='✅ 金額已填入 NT$${a.toLocaleString()}，請再核對一次。'">NT$${a.toLocaleString()}</button>`).join('')+'</div>':'')+
-          (candMembers.length?'<div style="font-size:12px;font-weight:700;margin:4px 0">社友候選（點選填入）：'+
-            candMembers.map(({member:m})=>`<button type="button" style="${btn}" onclick="document.getElementById('qi-target-mode').value='single';onTargetModeChange();document.getElementById('qi-member').value='${m.id}';this.parentNode.innerHTML='✅ 社友已填入 ${(m.nickname||m.name)}，請再核對一次。'">${(m.nickname||m.name)}</button>`).join('')+'</div>':'');
+          '<div id="iou-member-row" style="font-size:12px;font-weight:700;margin:4px 0">'+
+            (candMembers.length?'社友候選（點選填入）：'+
+              candMembers.map(({member:m,why})=>`<button type="button" style="${btn}" onclick="iouChooseMember('${iouEsc(m.id)}')">${iouEsc(iouMemberLabel(m))}${why==='記憶'||why==='檔名'?` <span style="font-size:10px;opacity:.75">${why}</span>`:''}</button>`).join('')
+              +searchBtn('都不是，自己選')
+              :'社友：簽名認不出來 '+searchBtn('搜尋社友'))+'</div>';
       }
       hint.textContent=(amounts.length||candMembers.length)
         ? '✅ 辨識完成，請點選下方候選確認金額與社友（手寫辨識可能有誤，務必核對），再按「錄入」。照片已在附件欄。'
@@ -4015,6 +4178,7 @@ async function handleIouPhoto(input){
   }catch(e){
     hint.textContent='⚠️ 辨識失敗，請手動填金額與社友；'
       +(attached?'照片已在附件欄、類別已設一般捐款，填好按「錄入」即可。':'請從下方附件欄選照片後再錄入。');
+    if(box) box.innerHTML='<div id="iou-member-row" style="font-size:12px;font-weight:700;margin:4px 0">'+searchBtn('搜尋社友')+'</div>';
   }
   input.value='';
 }
