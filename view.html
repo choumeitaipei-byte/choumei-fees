@@ -80,6 +80,18 @@
 function getV(x) { return isNaN(Number(x)) ? 0 : Number(x); }
 
 // ⚠️ 這個 calcFees 必須跟 index.html 的 calcFees 完全一致，修改時兩邊一起改
+// 帳單／信件上的繳費提醒：依未付款 (H)、信用卡 (G)、匯款 (F) 決定文字
+// 信用卡是「先記帳、之後才扣款」，所以未付款 0 又有信用卡時，寫「將以信用卡扣款」而不是「已繳清」
+// 回傳 null 代表有未付款，照原本的期限提醒
+function buildDueNote(f) {
+  const h = Math.round(f.finalH);
+  if (h > 0) return null;
+  if (h < 0) return '您目前有預付餘額，本期無需繳費，謝謝！';
+  if (f.sumG > 0) return '本期將以信用卡扣款，謝謝！';
+  if (f.sumF > 0) return '本期已匯款繳清，謝謝！';
+  return '本期無需繳費，謝謝！';
+}
+
 function calcFees(m) {
   const v = x => isNaN(Number(x)) ? 0 : Number(x);
   // variable 有時被存成 [] 空陣列，統一修正為物件
@@ -227,7 +239,7 @@ function renderBill(m, settings, confirm = null, view = {}) {
       return;
     }
     const isCard = i.type === 'receipt_card';
-    rowsAdj += `<div class="bill-row credit" style="color:${isCard?'#7c3aed':'#16a34a'}"><span class="bill-row-label">${isCard?'已收信用卡 (G)':'已收匯款 (F)'}</span><span class="bill-row-amount mono">$${v(i.amount).toLocaleString()}</span></div>`;
+    rowsAdj += `<div class="bill-row credit" style="color:${isCard?'#7c3aed':'#16a34a'}"><span class="bill-row-label">${isCard?'信用卡扣款 (G)':'已收匯款 (F)'}</span><span class="bill-row-amount mono">$${v(i.amount).toLocaleString()}</span></div>`;
   });
 
   const deadlineText = settings.paymentDeadline || '__月__日';
@@ -271,7 +283,7 @@ function renderBill(m, settings, confirm = null, view = {}) {
         <div class="bill-footer">
           <p style="margin-bottom:6px;font-size:12px;color:#333">親愛的洲美扶輪社社友您好：</p>
           <p style="margin-bottom:6px;font-size:12px;color:#333">您 <strong>${settings.currentMonth}</strong> 本期社費合計 (D=A+B+C) 為 <strong style="color:#33475B">NT $${f.sumD.toLocaleString()}</strong>，${f.finalH < 0 ? `目前<strong style="color:#16a34a">預付餘額 NT $${Math.abs(f.finalH).toLocaleString()}</strong>，將自下期費用扣抵` : `本期未付款 (H) 為 <strong style="color:${f.finalH>0?'#dc2626':'#16a34a'}">NT $${f.finalH.toLocaleString()}</strong>`}，煩請核對，若有錯誤請於<strong>三天內</strong>告知。謝謝！</p>
-          ${isPast ? '' : `<p style="margin-bottom:6px;font-size:12px;color:#dc2626;font-weight:700">⚠️ 提醒您，本月應收款請於 <strong>${deadlineText}</strong> 前繳清，以避免會籍被終止，謝謝！</p>`}
+          ${isPast ? '' : buildDueNote(f) ? `<p style="margin-bottom:6px;font-size:12px;color:#16a34a;font-weight:700">✅ ${buildDueNote(f)}</p>` : `<p style="margin-bottom:6px;font-size:12px;color:#dc2626;font-weight:700">⚠️ 提醒您，本月應收款請於 <strong>${deadlineText}</strong> 前繳清，以避免會籍被終止，謝謝！</p>`}
           ${isPast ? `<div style="border:1.5px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px 14px;margin:10px 0 12px;font-size:12px;color:#1d4ed8;line-height:1.7">這是已結轉的 <strong>${escHtml(settings.currentMonth)}</strong> 帳單，僅供查看。<br>如有疑問，請直接回覆帳單信件或聯絡社辦。</div>` : `<div style="border:1.5px solid #CBD6E2;border-radius:12px;padding:12px 14px;margin:10px 0 12px">
             <p style="font-size:13px;color:#33475B;font-weight:900;margin-bottom:4px">請核對帳單，點選下方按鈕回覆：</p>
             <p style="font-size:11px;color:#888;margin-bottom:10px">${useConfirmPage ? '按下後會開啟確認頁面，送出後社辦就會收到您的回覆。' : '按下後會開啟回信畫面，內容已填好，直接送出即可。'}</p>
