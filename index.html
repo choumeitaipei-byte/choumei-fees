@@ -1148,6 +1148,18 @@ function sortByNickname(a, b) {
   return 0;
 }
 
+// 帳單／信件上的繳費提醒：依未付款 (H)、信用卡 (G)、匯款 (F) 決定文字
+// 信用卡是「先記帳、之後才扣款」，所以未付款 0 又有信用卡時，寫「將以信用卡扣款」而不是「已繳清」
+// 回傳 null 代表有未付款，照原本的期限提醒
+function buildDueNote(f) {
+  const h = Math.round(f.finalH);
+  if (h > 0) return null;
+  if (h < 0) return '您目前有預付餘額，本期無需繳費，謝謝！';
+  if (f.sumG > 0) return '本期將以信用卡扣款，謝謝！';
+  if (f.sumF > 0) return '本期已匯款繳清，謝謝！';
+  return '本期無需繳費，謝謝！';
+}
+
 function calcFees(m) {
   const v = x => isNaN(Number(x)) ? 0 : Number(x);
   // variable 有時被存成 [] 空陣列，統一修正為物件
@@ -1885,7 +1897,7 @@ function buildBillHTML(m, opts = {}) {
       return;
     }
     const isCard = i.type === 'receipt_card';
-    rowsReceipt += `<div class="bill-row" style="color:${isCard?'#7c3aed':'#16a34a'}"><span>[${isCard?'信用卡收款 (G)':'匯款收款 (F)'}]</span><div style="display:flex;align-items:center;gap:6px"><span class="mono">-$${v(i.amount).toLocaleString()}</span>${editBtn(m.id,'receipt_list',i.id)}${del(m.id,'receipt_list',i.id)}</div></div>`;
+    rowsReceipt += `<div class="bill-row" style="color:${isCard?'#7c3aed':'#16a34a'}"><span>[${isCard?'信用卡扣款 (G)':'匯款收款 (F)'}]</span><div style="display:flex;align-items:center;gap:6px"><span class="mono">-$${v(i.amount).toLocaleString()}</span>${editBtn(m.id,'receipt_list',i.id)}${del(m.id,'receipt_list',i.id)}</div></div>`;
   });
 
   const deadlineText = settings.paymentDeadline || '__月__日';
@@ -1923,7 +1935,7 @@ function buildBillHTML(m, opts = {}) {
     <div style="margin-top:16px;padding-top:16px;border-top:1.5px solid #eee;font-size:11px;color:#333;line-height:1.9">
       <p style="margin-bottom:6px">親愛的洲美扶輪社社友您好：</p>
       <p style="margin-bottom:6px">您 <strong>${settings.currentMonth}</strong> 本期社費合計 (D=A+B+C) 為 <strong style="color:var(--navy);font-size:13px">NT $${f.sumD.toLocaleString()}</strong>，${f.finalH < 0 ? `目前<strong style="color:#16a34a;font-size:13px">預付餘額 NT $${Math.abs(f.finalH).toLocaleString()}</strong>，將自下期費用扣抵` : `本期未付款 (H) 為 <strong style="color:${f.finalH>0?'#dc2626':'#16a34a'};font-size:13px">NT $${f.finalH.toLocaleString()}</strong>`}，煩請您核對會費內容，確定無誤後請簽名回傳。若有錯誤請於<strong>三天內</strong>告知。謝謝！</p>
-      <p style="margin-bottom:6px;color:#dc2626;font-weight:700">⚠️ 提醒您，本月應收款請於 <strong>${deadlineText}</strong> 前繳清，以避免會籍被終止，謝謝！</p>
+      ${buildDueNote(f) ? `<p style="margin-bottom:6px;color:#16a34a;font-weight:700">✅ ${buildDueNote(f)}</p>` : `<p style="margin-bottom:6px;color:#dc2626;font-weight:700">⚠️ 提醒您，本月應收款請於 <strong>${deadlineText}</strong> 前繳清，以避免會籍被終止，謝謝！</p>`}
       <p style="margin-bottom:4px">□ 核對無誤　　□ 核對有誤，原因（請於三天內告知）：＿＿＿＿＿＿＿＿＿＿＿＿</p>
       <p style="margin-bottom:12px">請簽名：＿＿＿＿＿＿＿＿＿＿＿</p>
       <div style="border:1px solid #ddd;border-radius:8px;padding:10px 12px;background:#fafafa;margin-bottom:10px">
@@ -2250,7 +2262,7 @@ async function adminConfirmOp(op) {
 }
 
 // 信件裡的「前期款項」說明文字；沒有前期款項時回傳 null
-// 本期收款（F+G）先抵前期 (E)：抵完 → 已繳清（綠）；抵一部分／還沒繳／溢繳 → 藍色說明（不用紅字，避免嚇到社友）
+// 本期收款（F+G）先抵前期 (E)：匯款抵完 → 已繳清（綠）；靠信用卡抵完 → 將一併以信用卡扣款（綠）；抵一部分／還沒繳／溢繳 → 藍色說明（不用紅字，避免嚇到社友）
 function buildPrevBalanceNote(f, m) {
   const E = f.sumE;
   if (!E) return null;
@@ -2262,9 +2274,18 @@ function buildPrevBalanceNote(f, m) {
     if (refunded > 0) return { text: `前期預付款 NT $${fmt(-E)}，本期已退還 NT $${fmt(refunded)}。`, color: '#1d4ed8' };
     return { text: `前期預付款 NT $${fmt(-E)}，已自本期扣抵。`, color: '#16a34a' };
   }
-  const paid = f.sumF + f.sumG;
-  if (paid >= E) return { text: `前期款項 NT $${fmt(E)} 已繳清，謝謝！`, color: '#16a34a' };
-  if (paid > 0) return { text: `前期款項 NT $${fmt(E)}，已繳 $${fmt(paid)}，尚有 $${fmt(E - paid)} 併入本期未付款。`, color: '#1d4ed8' };
+  // 匯款 (F) 是真的收到；信用卡 (G) 是先記帳、之後才扣款，所以分開寫
+  const F = f.sumF, G = f.sumG;
+  if (F >= E) return { text: `前期款項 NT $${fmt(E)} 已繳清，謝謝！`, color: '#16a34a' };
+  if (F + G >= E) {
+    return F > 0
+      ? { text: `前期款項 NT $${fmt(E)}，已匯款 $${fmt(F)}，其餘將一併以信用卡扣款。`, color: '#16a34a' }
+      : { text: `前期款項 NT $${fmt(E)} 將一併以信用卡扣款。`, color: '#16a34a' };
+  }
+  const parts = [];
+  if (F > 0) parts.push(`已匯款 $${fmt(F)}`);
+  if (G > 0) parts.push(`將以信用卡扣款 $${fmt(G)}`);
+  if (parts.length) return { text: `前期款項 NT $${fmt(E)}，${parts.join('、')}，尚有 $${fmt(E - F - G)} 併入本期未付款。`, color: '#1d4ed8' };
   return { text: `前期款項 NT $${fmt(E)} 尚未繳納，已併入本期未付款。`, color: '#1d4ed8' };
 }
 
@@ -2297,7 +2318,7 @@ function buildBillEmailContent(m, opts = {}) {
 您 ${settings.currentMonth} 本期社費合計 (D) 為 NT $${f.sumD.toLocaleString()}，
 ${f.finalH < 0 ? `目前預付餘額 NT $${Math.abs(f.finalH).toLocaleString()}，將自下期費用扣抵。` : `本期未付款 (H) 為 NT $${f.finalH.toLocaleString()}。`}
 ${prevNote ? prevNote.text + '\n' : ''}
-應收款請於 ${deadlineText} 前繳清，以避免會籍被終止，謝謝！
+${buildDueNote(f) || `應收款請於 ${deadlineText} 前繳清，以避免會籍被終止，謝謝！`}
 
 ${useConfirmPage ? `請核對帳單後點選回覆：\n核對無誤：${okLink}\n核對有誤：${ngLink}\n` : '核對無誤請直接回覆本信「核對無誤」；若有錯誤，請於三天內回覆說明有誤的地方。\n'}${hasBillImage ? '帳單圖片已附在本信件中，也可以在圖片上勾選、簽名後回覆本信。\n' : ''}
 
@@ -2319,7 +2340,7 @@ ${useConfirmPage ? `請核對帳單後點選回覆：\n核對無誤：${okLink}\
         <span style="font-size:12px;color:#888">${f.finalH < 0 ? '預付餘額（將自下期費用扣抵）' : '本期未付款 (H)'}</span>
         <span style="font-family:monospace;font-weight:900;font-size:22px;color:${dueColor}">$${Math.abs(f.finalH).toLocaleString()}</span>
       </div>
-      <p style="font-size:12px;color:#dc2626;font-weight:700;margin:0 0 18px">⚠️ 請於 ${deadlineText} 前繳清，以避免會籍被終止，謝謝！</p>
+      ${buildDueNote(f) ? `<p style="font-size:12px;color:#16a34a;font-weight:700;margin:0 0 18px">✅ ${buildDueNote(f)}</p>` : `<p style="font-size:12px;color:#dc2626;font-weight:700;margin:0 0 18px">⚠️ 請於 ${deadlineText} 前繳清，以避免會籍被終止，謝謝！</p>`}
       <div style="border:1.5px solid #CBD6E2;border-radius:12px;padding:14px 16px;margin-bottom:16px">
         <p style="font-size:13px;color:#33475B;font-weight:900;margin:0 0 6px">請核對帳單，點選下方按鈕回覆：</p>
         <p style="font-size:11px;color:#888;margin:0 0 12px;line-height:1.7">${buttonNote}${hasBillImage ? '<br>也可以開啟信件附件的帳單圖片，在圖片上勾選、簽名後回覆本信。' : ''}</p>
@@ -2464,6 +2485,8 @@ async function sendBillsToMembers(ids) {
   let msg = `✅ 寄送完成！成功 ${successCount} / ${targets.length} 封`;
   if (failed.length > 0) msg += `\n\n❌ 寄送失敗：\n${failed.join('\n')}`;
   if (noImage.length > 0) msg += `\n\n⚠️ 以下社友的帳單圖片產生失敗，信件只附文字摘要與連結：\n${noImage.join('、')}`;
+  const noEmail = members.filter(m => !m.withdrawn && !(m.email || '').trim());
+  if (noEmail.length > 0) msg += `\n\n📭 沒有填 Email、所以沒寄的社友（${noEmail.length} 位）：\n${noEmail.map(m => m.name).join('、')}`;
   alert(msg);
 }
 
